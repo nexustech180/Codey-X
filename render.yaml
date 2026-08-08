@@ -1,14 +1,15 @@
-# Render blueprint for all four Codey-X services plus its Postgres database.
-# One "New -> Blueprint" apply provisions everything.
+# Render blueprint for the three Node services + the static site. Postgres is
+# NOT included here — Render allows only one active free-tier database per
+# account, and creating one here would conflict with anything else already
+# in your account. Use a free external Postgres (e.g. https://neon.tech)
+# instead and paste its connection string into DATABASE_URL below.
 #
 # Everything below is on the free plan (deliberate choice, to avoid needing a
 # card on file). Known trade-offs that come with that: the three Node
 # services spin down after 15 min idle and take ~30-50s to wake on the next
 # request — rough if that happens mid-class, especially for
-# codey-x-collab-server/codey-x-realtime-gateway's WebSocket connections —
-# and codey-x-db (free Postgres) auto-deletes after 90 days, so back up
-# anything you care about before then or upgrade its plan. Bump any/all of
-# these to `starter` later if the cold starts or the 90-day expiry become a
+# codey-x-collab-server/codey-x-realtime-gateway's WebSocket connections.
+# Bump any/all of these to `starter` later if the cold starts become a
 # problem; nothing else in this file needs to change to do that.
 #
 # codey-x-collab-server and codey-x-realtime-gateway MUST stay single-instance:
@@ -18,27 +19,30 @@
 # instances without also adding shared state (e.g. a Redis-backed Socket.IO
 # adapter) first.
 #
-# JWT_SECRET and INTERNAL_SECRET are declared "sync: false" on every service
-# that needs them (rather than Render's envVarGroups/generateValue features)
-# so this blueprint only depends on Render's most well-established schema.
-# During "Apply", paste the SAME generated value (e.g. `openssl rand -hex 32`)
-# into every JWT_SECRET field, and the same INTERNAL_SECRET value into both
-# fields that need it — a mismatch anywhere produces confusing 401s that look
-# like connectivity bugs, not secret-mismatch bugs.
-#
-# codey-x-*.onrender.com hostnames below are predictable from each service's
-# `name`, so CORS_ORIGIN/REALTIME_GATEWAY_URL/VITE_* are hardcoded rather than
-# requiring a manual "deploy, note the URL, go back and fill it in" step. This
-# assumes the codey-x-* names aren't already taken by another Render account
-# (a global namespace) — if Render rejects/renames one, update its `name:`
-# and every hardcoded URL below that references it to match.
-databases:
-  - name: codey-x-db
-    databaseName: codeyx
-    user: codeyx
-    plan: free # auto-deletes after 90 days — see note at top of file
-    region: oregon
-
+# Render appends a random suffix to every blueprint resource's name (e.g.
+# codey-x-api might actually deploy as codey-x-api-XXXX), so its
+# *.onrender.com URL can't be predicted ahead of time. That means every var
+# below that's another service's URL (CORS_ORIGIN, REALTIME_GATEWAY_URL,
+# VITE_API_URL, VITE_COLLAB_SERVER_URL, VITE_REALTIME_GATEWAY_URL) — plus
+# DATABASE_URL, JWT_SECRET, and INTERNAL_SECRET — is "sync: false" and must
+# be filled in manually AFTER the first Apply, once you can see each
+# service's real dashboard URL:
+#   1. Apply this blueprint. The four services get created (their env vars
+#      will be empty/wrong until step 2 — that's expected, they won't work
+#      yet).
+#   2. Note each service's actual *.onrender.com URL from the dashboard.
+#   3. Fill in: JWT_SECRET (same value on all three Node services),
+#      INTERNAL_SECRET (same value on codey-x-realtime-gateway and
+#      codey-x-api), DATABASE_URL (your external Postgres connection string,
+#      on codey-x-api), CORS_ORIGIN (codey-x-web's URL, on both
+#      codey-x-realtime-gateway and codey-x-api), REALTIME_GATEWAY_URL
+#      (codey-x-realtime-gateway's URL, on codey-x-api), VITE_API_URL
+#      (codey-x-api's URL, on codey-x-web), VITE_COLLAB_SERVER_URL
+#      (codey-x-collab-server's URL with wss:// instead of https://, on
+#      codey-x-web), VITE_REALTIME_GATEWAY_URL (codey-x-realtime-gateway's
+#      URL, on codey-x-web).
+#   4. Manually redeploy codey-x-web, codey-x-api, and
+#      codey-x-realtime-gateway so the new env vars take effect.
 services:
   - type: web
     name: codey-x-collab-server
@@ -68,7 +72,7 @@ services:
       - key: INTERNAL_SECRET
         sync: false
       - key: CORS_ORIGIN
-        value: https://codey-x-web.onrender.com
+        sync: false
       - key: NODE_ENV
         value: production
 
@@ -82,17 +86,15 @@ services:
     startCommand: pnpm start
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: codey-x-db
-          property: connectionString
+        sync: false
       - key: JWT_SECRET
         sync: false
       - key: INTERNAL_SECRET
         sync: false
       - key: REALTIME_GATEWAY_URL
-        value: https://codey-x-realtime-gateway.onrender.com
+        sync: false
       - key: CORS_ORIGIN
-        value: https://codey-x-web.onrender.com
+        sync: false
       - key: PISTON_API_URL
         value: https://emkc.org/api/v2/piston
       - key: LIVEKIT_URL
@@ -112,11 +114,11 @@ services:
     staticPublishPath: dist
     envVars:
       - key: VITE_API_URL
-        value: https://codey-x-api.onrender.com
+        sync: false
       - key: VITE_COLLAB_SERVER_URL
-        value: wss://codey-x-collab-server.onrender.com
+        sync: false
       - key: VITE_REALTIME_GATEWAY_URL
-        value: https://codey-x-realtime-gateway.onrender.com
+        sync: false
       - key: VITE_LIVEKIT_URL
         sync: false
     routes:
