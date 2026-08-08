@@ -1,0 +1,5 @@
+{
+  "buildCommand": "cd ../.. && pnpm exec turbo run build --filter=@codey-x/api",
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
+  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
+}

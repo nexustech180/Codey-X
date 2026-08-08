@@ -63,6 +63,54 @@ against the same room:
    pitch-shifted voice; toggle off and confirm audio reverts without a
    reconnect.
 
+## Deployment
+
+`apps/web` and `apps/api` deploy to **Vercel**; `apps/collab-server` and
+`apps/realtime-gateway` deploy to **Render** — Vercel's serverless functions
+can't hold the persistent WebSocket connections those two services need
+(Hocuspocus's Yjs docs and the presence Map in
+`apps/realtime-gateway/src/namespaces/room.ts` are both in-memory, single-
+instance state). All the config for this is already in the repo
+(`apps/web/vercel.json`, `apps/api/vercel.json`, `render.yaml`) — the steps
+below are what's left to do in each platform's dashboard.
+
+**Prerequisites:** a [Neon](https://neon.tech) (or other serverless-friendly)
+Postgres project, and two random secrets (`openssl rand -hex 32`) for
+`JWT_SECRET` and `INTERNAL_SECRET` — the same two values get pasted into
+every service below; a mismatch anywhere produces confusing 401s that look
+like connectivity bugs rather than config bugs.
+
+1. Run the migration once against Neon's **direct** (non-pooled) connection
+   string:
+   ```bash
+   DATABASE_URL="<neon-direct-connection-string>" pnpm --filter @codey-x/api exec prisma migrate deploy
+   ```
+2. **Render:** New → Blueprint, connect this repo (picks up `render.yaml`).
+   Fill in `JWT_SECRET`, `INTERNAL_SECRET`, and `CORS_ORIGIN` (leave
+   `CORS_ORIGIN` blank until step 4) for both services. Note the two
+   `*.onrender.com` URLs once live. Both services must stay single-instance
+   — do not enable autoscaling without also adding shared state (e.g. a
+   Redis Socket.IO adapter) for the presence map. Pick at least the
+   `starter` plan, not free — free tier spins down on idle, which is a bad
+   experience for a WebSocket server mid-classroom-session.
+3. **Vercel — apps/api project:** New Project, Root Directory `apps/api`.
+   Env vars: `DATABASE_URL` (Neon's **pooled** connection string —
+   different from the direct one used for migrations),
+   `JWT_SECRET`, `INTERNAL_SECRET`, `REALTIME_GATEWAY_URL` (from step 2),
+   optionally `LIVEKIT_URL`/`LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` and
+   `PISTON_API_URL`. Deploy, note the resulting URL.
+4. **Vercel — apps/web project:** New Project, Root Directory `apps/web`.
+   Env vars (all `VITE_*`, inlined at build time — changing them later
+   needs a redeploy): `VITE_API_URL` (from step 3),
+   `VITE_COLLAB_SERVER_URL` (`wss://` + the collab-server Render host from
+   step 2), `VITE_REALTIME_GATEWAY_URL` (`https://` + the realtime-gateway
+   Render host from step 2), `VITE_LIVEKIT_URL` if using LiveKit. Deploy,
+   note the resulting URL.
+5. Go back and set `CORS_ORIGIN` on the apps/api Vercel project and both
+   Render services to the apps/web URL from step 4; redeploy those three.
+6. Smoke test against the deployed URLs using the same steps as the local
+   [manual smoke test](#manual-smoke-test) below.
+
 ## Notes / known MVP limitations
 
 - One programming language is chosen per room at creation; multi-file/
@@ -74,6 +122,10 @@ against the same room:
 - Video/audio/screen share requires a LiveKit Cloud project; without the
   env vars set, those features are disabled with a clear in-app message
   rather than failing silently.
+- `/execute`'s per-room rate limiting uses `express-rate-limit`'s in-memory
+  store, which doesn't share state across concurrent Vercel serverless
+  invocations. Acceptable for this MVP's scale — same category of
+  limitation as realtime-gateway's in-memory presence.
 - Voice masking is a generic client-side pitch-shift effect for
   anonymity/fun — it does not attempt to mimic any specific person's voice.
   The instructor's "Enable mic" button (not the video control bar's mic

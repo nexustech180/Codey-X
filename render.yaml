@@ -1,0 +1,41 @@
+# Render blueprint for the two services that need persistent WebSocket
+# connections (not viable on Vercel's serverless model): apps/collab-server
+# (Hocuspocus/Yjs) and apps/realtime-gateway (Socket.IO). apps/web and
+# apps/api are deployed separately on Vercel — see apps/web/vercel.json and
+# apps/api/vercel.json.
+#
+# Both services below must stay single-instance: collab-server holds Yjs
+# documents in memory, and realtime-gateway holds a presence Map in memory
+# (apps/realtime-gateway/src/namespaces/room.ts). Neither is shared across
+# replicas, so do not enable autoscaling/multiple instances without also
+# adding shared state (e.g. a Redis-backed Socket.IO adapter) first.
+services:
+  - type: web
+    name: codey-x-collab-server
+    runtime: node
+    plan: starter
+    rootDir: apps/collab-server
+    buildCommand: cd ../.. && pnpm install --frozen-lockfile && pnpm exec turbo run build --filter=@codey-x/collab-server
+    startCommand: pnpm start
+    envVars:
+      - key: JWT_SECRET
+        sync: false
+      - key: NODE_ENV
+        value: production
+
+  - type: web
+    name: codey-x-realtime-gateway
+    runtime: node
+    plan: starter
+    rootDir: apps/realtime-gateway
+    buildCommand: cd ../.. && pnpm install --frozen-lockfile && pnpm exec turbo run build --filter=@codey-x/realtime-gateway
+    startCommand: pnpm start
+    envVars:
+      - key: JWT_SECRET
+        sync: false
+      - key: INTERNAL_SECRET
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: NODE_ENV
+        value: production
