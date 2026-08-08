@@ -94,9 +94,8 @@ services:
       - key: NODE_ENV
         value: production
 
-  # If Render's blueprint validator rejects `type: static`, the documented
-  # fallback is to replace it with `type: web` + `runtime: static` instead.
-  - type: static
+  - type: web
+    runtime: static
     name: codey-x-web
     rootDir: apps/web
     buildCommand: cd ../.. && pnpm install --frozen-lockfile && pnpm exec turbo run build --filter=@codey-x/web
