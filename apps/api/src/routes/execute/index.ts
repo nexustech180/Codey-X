@@ -1,10 +1,10 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { z } from "zod";
-import { prisma } from "../../db/client.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { executeCode, ExecutionUnavailableError } from "../../services/piston.service.js";
-import { broadcastRunResult } from "../../services/realtime.service.js";
+import { broadcastToRoom } from "../../services/realtime.service.js";
+import { requireMembership, RoomAccessError } from "../../services/room.service.js";
 
 export const executeRouter = Router();
 
@@ -31,23 +31,21 @@ executeRouter.post("/", requireAuth, executeLimiter, async (req, res) => {
   }
   const { roomId, code, stdin } = parsed.data;
 
-  const [room, membership] = await Promise.all([
-    prisma.room.findUnique({ where: { id: roomId } }),
-    prisma.membership.findUnique({ where: { roomId_userId: { roomId, userId: req.user!.sub } } }),
-  ]);
-  if (!room || room.status !== "ACTIVE") {
-    res.status(404).json({ error: "Room not found or has ended" });
-    return;
-  }
-  if (!membership) {
-    res.status(403).json({ error: "You are not a member of this room" });
-    return;
+  let room;
+  try {
+    ({ room } = await requireMembership(roomId, req.user!.sub));
+  } catch (err) {
+    if (err instanceof RoomAccessError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    throw err;
   }
 
   try {
     const result = await executeCode(room.language as Parameters<typeof executeCode>[0], code, stdin);
     res.json(result);
-    void broadcastRunResult(roomId, result);
+    void broadcastToRoom(roomId, "run:result", result);
   } catch (err) {
     if (err instanceof ExecutionUnavailableError) {
       res.status(502).json({ error: err.message });

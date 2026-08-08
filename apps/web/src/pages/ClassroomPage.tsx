@@ -6,6 +6,7 @@ import { RealtimeSocketProvider } from "../features/realtime/RealtimeSocketConte
 import CodeEditor from "../features/editor/CodeEditor";
 import RunPanel from "../features/editor/RunPanel";
 import VideoPanel from "../features/video/VideoPanel";
+import ChatPanel from "../features/chat/ChatPanel";
 
 function ClassroomShell() {
   const { session, error, loading } = useRoomSession();
@@ -48,7 +49,7 @@ function ClassroomShell() {
             </section>
             <section className="panel">
               <h2>Chat &amp; Q&amp;A</h2>
-              <p className="muted">Chat and hand-raise/question queue land here.</p>
+              <ChatPanel roomId={room.id} accessToken={tokens.accessToken} currentUser={currentUser} />
             </section>
           </div>
         </div>

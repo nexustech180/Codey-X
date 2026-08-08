@@ -4,7 +4,7 @@ import express from "express";
 import cors from "cors";
 import { Server } from "socket.io";
 import { registerRoomNamespace } from "./namespaces/room.js";
-import { registerRunResultBroadcast } from "./handlers/run-result.js";
+import { registerBroadcastEndpoint } from "./handlers/broadcast.js";
 
 const app = express();
 app.use(cors());
@@ -18,7 +18,7 @@ const httpServer = createServer(app);
 const io = new Server(httpServer, { cors: { origin: "*" } });
 
 registerRoomNamespace(io);
-registerRunResultBroadcast(app, io);
+registerBroadcastEndpoint(app, io);
 
 const port = Number(process.env.REALTIME_GATEWAY_PORT ?? 4001);
 httpServer.listen(port, () => {
