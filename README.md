@@ -65,42 +65,41 @@ against the same room:
 
 ## Deployment
 
-The three Node services plus the static site deploy from a single **Render**
-blueprint (`render.yaml` at the repo root) — no other platform involved.
-Render runs each service as the same kind of persistent Node process it
-already is locally (unlike Vercel's serverless functions, which can't hold
-the long-lived WebSocket connections `apps/collab-server` and
+All four services plus a managed Postgres database deploy from a single
+**Render** blueprint (`render.yaml` at the repo root) — no other platform
+involved. Render runs each service as the same kind of persistent Node
+process it already is locally (unlike Vercel's serverless functions, which
+can't hold the long-lived WebSocket connections `apps/collab-server` and
 `apps/realtime-gateway` need, or Cloudflare Workers, which don't run a
 standard Node.js/Prisma/raw-Postgres stack without a real rewrite).
 
-Postgres is **not** part of the blueprint — Render allows only one active
-free-tier database per account, so this uses an external one instead (a
-free [Neon](https://neon.tech) project works well) to avoid conflicting with
-anything else already in your Render account. Render also appends a random
-suffix to every blueprint resource's name (e.g. `codey-x-api` might actually
-deploy as `codey-x-api-a1b2`), so none of the cross-service URLs can be
-known ahead of time — they all get filled in manually after the first
-deploy, once you can see each service's real dashboard URL.
+Render allows only one active free-tier database per account — if Apply
+fails with "cannot have more than one active free tier database", either
+delete whatever other free database is already in your account, or bump
+`codey-x-db`'s plan in `render.yaml` (adds a payment method requirement).
+Render also appends a random suffix to every blueprint resource's name
+(e.g. `codey-x-api` might actually deploy as `codey-x-api-a1b2`), so the
+cross-service URLs can't be known ahead of time — they get filled in
+manually after the first deploy, once you can see each service's real
+dashboard URL. `DATABASE_URL` is the one exception — it's auto-wired.
 
 1. **Render:** New → Blueprint, connect this repo. Render reads
-   `render.yaml` and creates three services (`codey-x-collab-server`,
-   `codey-x-realtime-gateway`, `codey-x-api`) plus a static site
-   (`codey-x-web`) — each with whatever suffix Render assigns. They won't
-   work yet; that's expected.
+   `render.yaml` and creates four services (`codey-x-collab-server`,
+   `codey-x-realtime-gateway`, `codey-x-api`, `codey-x-web`) plus a Postgres
+   database (`codey-x-db`) — each with whatever suffix Render assigns. The
+   services won't work yet; that's expected.
 2. Note each service's actual `*.onrender.com` URL from the dashboard.
-3. Create a free Postgres database (e.g. at [neon.tech](https://neon.tech))
-   and copy its connection string.
-4. Generate two secrets (`openssl rand -hex 32` twice), then fill in these
+3. Generate two secrets (`openssl rand -hex 32` twice), then fill in these
    `sync: false` env vars in each service's dashboard page:
    - `codey-x-collab-server`: `JWT_SECRET`
    - `codey-x-realtime-gateway`: `JWT_SECRET` (same value), `INTERNAL_SECRET`,
      `CORS_ORIGIN` (= `codey-x-web`'s URL from step 2)
    - `codey-x-api`: `JWT_SECRET` (same value), `INTERNAL_SECRET` (same value
-     as realtime-gateway's), `DATABASE_URL` (from step 3),
-     `REALTIME_GATEWAY_URL` (= `codey-x-realtime-gateway`'s URL),
-     `CORS_ORIGIN` (= `codey-x-web`'s URL). Optionally also
-     `LIVEKIT_URL`/`LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` for video/audio/
-     screen share — leave blank to skip for now (degrades gracefully).
+     as realtime-gateway's), `REALTIME_GATEWAY_URL` (=
+     `codey-x-realtime-gateway`'s URL), `CORS_ORIGIN` (= `codey-x-web`'s
+     URL). Optionally also `LIVEKIT_URL`/`LIVEKIT_API_KEY`/
+     `LIVEKIT_API_SECRET` for video/audio/screen share — leave blank to
+     skip for now (degrades gracefully).
    - `codey-x-web`: `VITE_API_URL` (= `codey-x-api`'s URL),
      `VITE_COLLAB_SERVER_URL` (= `codey-x-collab-server`'s URL, but with
      `wss://` instead of `https://`), `VITE_REALTIME_GATEWAY_URL` (=
@@ -108,17 +107,18 @@ deploy, once you can see each service's real dashboard URL.
 
    A mismatched `JWT_SECRET`/`INTERNAL_SECRET` anywhere produces confusing
    401s that look like connectivity bugs, not secret-mismatch bugs.
-5. Manually redeploy `codey-x-web`, `codey-x-api`, and
+4. Manually redeploy `codey-x-web`, `codey-x-api`, and
    `codey-x-realtime-gateway` so the new env vars take effect
    (`codey-x-collab-server` only needed `JWT_SECRET`, which it already had
    from step 1's initial deploy attempt — redeploy it too if that first
    build failed before `JWT_SECRET` was set).
-6. Run the migration once, either from a Render Shell on `codey-x-api`, or
-   locally against the database's connection string:
+5. Run the migration once, either from a Render Shell on `codey-x-api`, or
+   locally against `codey-x-db`'s connection string (from its own dashboard
+   page):
    ```bash
    DATABASE_URL="<connection-string>" pnpm --filter @codey-x/api exec prisma migrate deploy
    ```
-7. Smoke test against `codey-x-web`'s URL using the same steps as the local
+6. Smoke test against `codey-x-web`'s URL using the same steps as the local
    [manual smoke test](#manual-smoke-test) above.
 
 `codey-x-collab-server` and `codey-x-realtime-gateway` must stay
@@ -126,13 +126,15 @@ single-instance — both hold in-memory state (Yjs documents, and the
 presence Map in `apps/realtime-gateway/src/namespaces/room.ts`) that
 wouldn't be shared across replicas.
 
-All three Node services and the static site run on Render's **free** plan
-by default (no card required). Trade-off: the three Node services spin down
-after 15 min idle and take ~30-50s to wake on the next request — noticeable
-if it happens mid-class, especially for `codey-x-collab-server`/
-`codey-x-realtime-gateway`'s WebSocket connections. Bump any/all to
-Render's `starter` plan in `render.yaml` (and add a payment method) if that
-becomes a problem — nothing else in the file needs to change.
+Everything runs on Render's **free** plan by default (no card required).
+Trade-offs that come with that: the three Node services spin down after 15
+min idle and take ~30-50s to wake on the next request — noticeable if it
+happens mid-class, especially for `codey-x-collab-server`/
+`codey-x-realtime-gateway`'s WebSocket connections — and `codey-x-db` (free
+Postgres) auto-deletes after 90 days, so back up anything you care about
+before then. Bump any/all of these to Render's `starter` plan in
+`render.yaml` (and add a payment method) if the cold starts or the 90-day
+expiry become a problem — nothing else in the file needs to change.
 
 ## Notes / known MVP limitations
 

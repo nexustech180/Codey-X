@@ -1,8 +1,9 @@
-# Render blueprint for the three Node services + the static site. Postgres is
-# NOT included here — Render allows only one active free-tier database per
-# account, and creating one here would conflict with anything else already
-# in your account. Use a free external Postgres (e.g. https://neon.tech)
-# instead and paste its connection string into DATABASE_URL below.
+# Render blueprint for all four Codey-X services plus its Postgres database.
+# One "New -> Blueprint" apply provisions everything. Render allows only one
+# active free-tier database per account — if Apply fails with "cannot have
+# more than one active free tier database", delete whatever other free
+# database is already in this account first (or bump codey-x-db to a paid
+# plan below instead).
 #
 # Everything below is on the free plan (deliberate choice, to avoid needing a
 # card on file). Known trade-offs that come with that: the three Node
@@ -24,17 +25,17 @@
 # *.onrender.com URL can't be predicted ahead of time. That means every var
 # below that's another service's URL (CORS_ORIGIN, REALTIME_GATEWAY_URL,
 # VITE_API_URL, VITE_COLLAB_SERVER_URL, VITE_REALTIME_GATEWAY_URL) — plus
-# DATABASE_URL, JWT_SECRET, and INTERNAL_SECRET — is "sync: false" and must
-# be filled in manually AFTER the first Apply, once you can see each
-# service's real dashboard URL:
-#   1. Apply this blueprint. The four services get created (their env vars
-#      will be empty/wrong until step 2 — that's expected, they won't work
-#      yet).
+# JWT_SECRET and INTERNAL_SECRET — is "sync: false" and must be filled in
+# manually AFTER the first Apply, once you can see each service's real
+# dashboard URL. DATABASE_URL is the one exception — it's auto-wired via
+# fromDatabase below, no manual entry needed for that one.
+#   1. Apply this blueprint. The four services + database get created (the
+#      services' env vars will be empty/wrong until step 2 — that's
+#      expected, they won't work yet).
 #   2. Note each service's actual *.onrender.com URL from the dashboard.
 #   3. Fill in: JWT_SECRET (same value on all three Node services),
 #      INTERNAL_SECRET (same value on codey-x-realtime-gateway and
-#      codey-x-api), DATABASE_URL (your external Postgres connection string,
-#      on codey-x-api), CORS_ORIGIN (codey-x-web's URL, on both
+#      codey-x-api), CORS_ORIGIN (codey-x-web's URL, on both
 #      codey-x-realtime-gateway and codey-x-api), REALTIME_GATEWAY_URL
 #      (codey-x-realtime-gateway's URL, on codey-x-api), VITE_API_URL
 #      (codey-x-api's URL, on codey-x-web), VITE_COLLAB_SERVER_URL
@@ -43,6 +44,13 @@
 #      URL, on codey-x-web).
 #   4. Manually redeploy codey-x-web, codey-x-api, and
 #      codey-x-realtime-gateway so the new env vars take effect.
+databases:
+  - name: codey-x-db
+    databaseName: codeyx
+    user: codeyx
+    plan: free # auto-deletes after 90 days; bump to `starter` to keep data longer
+    region: oregon
+
 services:
   - type: web
     name: codey-x-collab-server
@@ -86,7 +94,9 @@ services:
     startCommand: pnpm start
     envVars:
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: codey-x-db
+          property: connectionString
       - key: JWT_SECRET
         sync: false
       - key: INTERNAL_SECRET
