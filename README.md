@@ -76,3 +76,8 @@ against the same room:
   rather than failing silently.
 - Voice masking is a generic client-side pitch-shift effect for
   anonymity/fun — it does not attempt to mimic any specific person's voice.
+  The instructor's "Enable mic" button (not the video control bar's mic
+  toggle, which is mic-less by design) captures the microphone directly so
+  the app can route it through an AudioWorklet pitch shifter before
+  publishing; switching presets swaps the published track in place via
+  `replaceTrack`, so it never triggers a reconnect.
