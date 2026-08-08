@@ -39,7 +39,7 @@ cp .env.example .env
 docker compose -f infra/docker-compose.yml up -d
 
 pnpm install
-pnpm --filter api prisma migrate dev
+pnpm --filter api db:migrate
 
 pnpm dev
 ```

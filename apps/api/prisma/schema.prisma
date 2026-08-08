@@ -1,0 +1,89 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  INSTRUCTOR
+  STUDENT
+}
+
+enum RoomStatus {
+  ACTIVE
+  ENDED
+}
+
+enum QuestionStatus {
+  OPEN
+  RESOLVED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String?  @unique
+  passwordHash String?
+  displayName  String
+  isGuest      Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  roomsInstructed Room[]       @relation("RoomInstructor")
+  memberships     Membership[]
+  chatMessages    ChatMessage[]
+  questions       Question[]
+}
+
+model Room {
+  id           String     @id @default(cuid())
+  title        String
+  joinCode     String     @unique
+  language     String
+  status       RoomStatus @default(ACTIVE)
+  instructorId String
+  instructor   User       @relation("RoomInstructor", fields: [instructorId], references: [id])
+  createdAt    DateTime   @default(now())
+
+  memberships  Membership[]
+  chatMessages ChatMessage[]
+  questions    Question[]
+}
+
+model Membership {
+  id       String   @id @default(cuid())
+  roomId   String
+  userId   String
+  role     Role
+  joinedAt DateTime @default(now())
+
+  room Room @relation(fields: [roomId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([roomId, userId])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  roomId    String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+
+  room   Room @relation(fields: [roomId], references: [id])
+  author User @relation(fields: [authorId], references: [id])
+}
+
+model Question {
+  id        String         @id @default(cuid())
+  roomId    String
+  authorId  String
+  body      String
+  status    QuestionStatus @default(OPEN)
+  upvotes   Int            @default(0)
+  createdAt DateTime       @default(now())
+
+  room   Room @relation(fields: [roomId], references: [id])
+  author User @relation(fields: [authorId], references: [id])
+}
