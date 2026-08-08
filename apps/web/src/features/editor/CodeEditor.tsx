@@ -19,9 +19,10 @@ interface Props {
   collabToken: string;
   language: SupportedLanguage;
   readOnly?: boolean;
+  onEditorReady?: (editor: monaco.editor.IStandaloneCodeEditor | null) => void;
 }
 
-export default function CodeEditor({ roomId, collabToken, language, readOnly }: Props) {
+export default function CodeEditor({ roomId, collabToken, language, readOnly, onEditorReady }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [editorInstance, setEditorInstance] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
 
@@ -35,10 +36,12 @@ export default function CodeEditor({ roomId, collabToken, language, readOnly }: 
       theme: "vs-dark",
     });
     setEditorInstance(instance);
+    onEditorReady?.(instance);
 
     return () => {
       instance.dispose();
       setEditorInstance(null);
+      onEditorReady?.(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language, readOnly]);

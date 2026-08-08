@@ -1,43 +1,58 @@
+import { useRef } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
+import type { editor as monacoEditor } from "monaco-editor";
 import { RoomSessionProvider, useRoomSession } from "../features/rooms/RoomSessionContext";
+import { RealtimeSocketProvider } from "../features/realtime/RealtimeSocketContext";
 import CodeEditor from "../features/editor/CodeEditor";
+import RunPanel from "../features/editor/RunPanel";
 
 function ClassroomShell() {
   const { session, error, loading } = useRoomSession();
+  const editorRef = useRef<monacoEditor.IStandaloneCodeEditor | null>(null);
 
   if (loading) return <p className="page">Joining session…</p>;
   if (error) return <p className="page error-text">{error}</p>;
   if (!session) return null;
 
-  const { room, currentUser } = session;
+  const { room, currentUser, tokens } = session;
 
   return (
-    <div>
-      <nav className="topbar">
-        <span>
-          <strong>{room.title}</strong> <span className="muted">({room.language})</span>
-        </span>
-        <span className="muted">
-          {currentUser.displayName} · {currentUser.role.toLowerCase()} · code {room.joinCode}
-        </span>
-      </nav>
-      <div className="classroom-grid">
-        <section className="panel">
-          <h2>Editor</h2>
-          <CodeEditor roomId={room.id} collabToken={session.tokens.collabToken} language={room.language} />
-        </section>
-        <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <RealtimeSocketProvider realtimeToken={tokens.realtimeToken}>
+      <div>
+        <nav className="topbar">
+          <span>
+            <strong>{room.title}</strong> <span className="muted">({room.language})</span>
+          </span>
+          <span className="muted">
+            {currentUser.displayName} · {currentUser.role.toLowerCase()} · code {room.joinCode}
+          </span>
+        </nav>
+        <div className="classroom-grid">
           <section className="panel">
-            <h2>Video</h2>
-            <p className="muted">Video, audio, and screen share land here.</p>
+            <h2>Editor</h2>
+            <CodeEditor
+              roomId={room.id}
+              collabToken={tokens.collabToken}
+              language={room.language}
+              onEditorReady={(editor) => {
+                editorRef.current = editor;
+              }}
+            />
+            <RunPanel roomId={room.id} accessToken={tokens.accessToken} getCode={() => editorRef.current?.getValue() ?? ""} />
           </section>
-          <section className="panel">
-            <h2>Chat &amp; Q&amp;A</h2>
-            <p className="muted">Chat and hand-raise/question queue land here.</p>
-          </section>
+          <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+            <section className="panel">
+              <h2>Video</h2>
+              <p className="muted">Video, audio, and screen share land here.</p>
+            </section>
+            <section className="panel">
+              <h2>Chat &amp; Q&amp;A</h2>
+              <p className="muted">Chat and hand-raise/question queue land here.</p>
+            </section>
+          </div>
         </div>
       </div>
-    </div>
+    </RealtimeSocketProvider>
   );
 }
 

@@ -115,12 +115,15 @@ importers:
       '@codey-x/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
-      '@prisma/client':
-        specifier: ^5.22.0
-        version: 5.22.0(prisma@5.22.0)
+      cors:
+        specifier: ^2.8.5
+        version: 2.8.6
       dotenv:
         specifier: ^16.4.5
         version: 16.6.1
+      express:
+        specifier: ^4.21.1
+        version: 4.22.2
       jsonwebtoken:
         specifier: ^9.0.2
         version: 9.0.3
@@ -128,6 +131,12 @@ importers:
         specifier: ^4.8.1
         version: 4.8.3
     devDependencies:
+      '@types/cors':
+        specifier: ^2.8.17
+        version: 2.8.19
+      '@types/express':
+        specifier: ^4.17.21
+        version: 4.17.25
       '@types/jsonwebtoken':
         specifier: ^9.0.7
         version: 9.0.10
