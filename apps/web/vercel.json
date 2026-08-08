@@ -1,6 +1,0 @@
-{
-  "buildCommand": "cd ../.. && pnpm exec turbo run build --filter=@codey-x/web",
-  "outputDirectory": "dist",
-  "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
-}

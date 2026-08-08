@@ -1,19 +1,40 @@
-# Render blueprint for the two services that need persistent WebSocket
-# connections (not viable on Vercel's serverless model): apps/collab-server
-# (Hocuspocus/Yjs) and apps/realtime-gateway (Socket.IO). apps/web and
-# apps/api are deployed separately on Vercel — see apps/web/vercel.json and
-# apps/api/vercel.json.
+# Render blueprint for all four Codey-X services plus its Postgres database.
+# One "New -> Blueprint" apply provisions everything.
 #
-# Both services below must stay single-instance: collab-server holds Yjs
-# documents in memory, and realtime-gateway holds a presence Map in memory
-# (apps/realtime-gateway/src/namespaces/room.ts). Neither is shared across
-# replicas, so do not enable autoscaling/multiple instances without also
-# adding shared state (e.g. a Redis-backed Socket.IO adapter) first.
+# codey-x-collab-server and codey-x-realtime-gateway MUST stay single-instance:
+# collab-server holds Yjs documents in memory, and realtime-gateway holds a
+# presence Map in memory (apps/realtime-gateway/src/namespaces/room.ts).
+# Neither is shared across replicas, so do not enable autoscaling/multiple
+# instances without also adding shared state (e.g. a Redis-backed Socket.IO
+# adapter) first.
+#
+# JWT_SECRET and INTERNAL_SECRET are declared "sync: false" on every service
+# that needs them (rather than Render's envVarGroups/generateValue features)
+# so this blueprint only depends on Render's most well-established schema.
+# During "Apply", paste the SAME generated value (e.g. `openssl rand -hex 32`)
+# into every JWT_SECRET field, and the same INTERNAL_SECRET value into both
+# fields that need it — a mismatch anywhere produces confusing 401s that look
+# like connectivity bugs, not secret-mismatch bugs.
+#
+# codey-x-*.onrender.com hostnames below are predictable from each service's
+# `name`, so CORS_ORIGIN/REALTIME_GATEWAY_URL/VITE_* are hardcoded rather than
+# requiring a manual "deploy, note the URL, go back and fill it in" step. This
+# assumes the codey-x-* names aren't already taken by another Render account
+# (a global namespace) — if Render rejects/renames one, update its `name:`
+# and every hardcoded URL below that references it to match.
+databases:
+  - name: codey-x-db
+    databaseName: codeyx
+    user: codeyx
+    plan: starter # not free: Render's free Postgres auto-deletes after 90 days
+    region: oregon
+
 services:
   - type: web
     name: codey-x-collab-server
     runtime: node
     plan: starter
+    region: oregon
     rootDir: apps/collab-server
     buildCommand: cd ../.. && pnpm install --frozen-lockfile && pnpm exec turbo run build --filter=@codey-x/collab-server
     startCommand: pnpm start
@@ -27,6 +48,7 @@ services:
     name: codey-x-realtime-gateway
     runtime: node
     plan: starter
+    region: oregon
     rootDir: apps/realtime-gateway
     buildCommand: cd ../.. && pnpm install --frozen-lockfile && pnpm exec turbo run build --filter=@codey-x/realtime-gateway
     startCommand: pnpm start
@@ -36,6 +58,59 @@ services:
       - key: INTERNAL_SECRET
         sync: false
       - key: CORS_ORIGIN
+        value: https://codey-x-web.onrender.com
+      - key: NODE_ENV
+        value: production
+
+  - type: web
+    name: codey-x-api
+    runtime: node
+    plan: starter
+    region: oregon
+    rootDir: apps/api
+    buildCommand: cd ../.. && pnpm install --frozen-lockfile && pnpm exec turbo run build --filter=@codey-x/api
+    startCommand: pnpm start
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: codey-x-db
+          property: connectionString
+      - key: JWT_SECRET
+        sync: false
+      - key: INTERNAL_SECRET
+        sync: false
+      - key: REALTIME_GATEWAY_URL
+        value: https://codey-x-realtime-gateway.onrender.com
+      - key: CORS_ORIGIN
+        value: https://codey-x-web.onrender.com
+      - key: PISTON_API_URL
+        value: https://emkc.org/api/v2/piston
+      - key: LIVEKIT_URL
+        sync: false
+      - key: LIVEKIT_API_KEY
+        sync: false
+      - key: LIVEKIT_API_SECRET
         sync: false
       - key: NODE_ENV
         value: production
+
+  # If Render's blueprint validator rejects `type: static`, the documented
+  # fallback is to replace it with `type: web` + `runtime: static` instead.
+  - type: static
+    name: codey-x-web
+    rootDir: apps/web
+    buildCommand: cd ../.. && pnpm install --frozen-lockfile && pnpm exec turbo run build --filter=@codey-x/web
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        value: https://codey-x-api.onrender.com
+      - key: VITE_COLLAB_SERVER_URL
+        value: wss://codey-x-collab-server.onrender.com
+      - key: VITE_REALTIME_GATEWAY_URL
+        value: https://codey-x-realtime-gateway.onrender.com
+      - key: VITE_LIVEKIT_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

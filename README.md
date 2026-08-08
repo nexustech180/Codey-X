@@ -65,51 +65,53 @@ against the same room:
 
 ## Deployment
 
-`apps/web` and `apps/api` deploy to **Vercel**; `apps/collab-server` and
-`apps/realtime-gateway` deploy to **Render** — Vercel's serverless functions
-can't hold the persistent WebSocket connections those two services need
-(Hocuspocus's Yjs docs and the presence Map in
-`apps/realtime-gateway/src/namespaces/room.ts` are both in-memory, single-
-instance state). All the config for this is already in the repo
-(`apps/web/vercel.json`, `apps/api/vercel.json`, `render.yaml`) — the steps
-below are what's left to do in each platform's dashboard.
+All four services plus a managed Postgres database deploy from a single
+**Render** blueprint (`render.yaml` at the repo root) — no other platform
+involved. Render runs each service as the same kind of persistent Node
+process it already is locally (unlike Vercel's serverless functions, which
+can't hold the long-lived WebSocket connections `apps/collab-server` and
+`apps/realtime-gateway` need, or Cloudflare Workers, which don't run a
+standard Node.js/Prisma/raw-Postgres stack without a real rewrite).
 
-**Prerequisites:** a [Neon](https://neon.tech) (or other serverless-friendly)
-Postgres project, and two random secrets (`openssl rand -hex 32`) for
-`JWT_SECRET` and `INTERNAL_SECRET` — the same two values get pasted into
-every service below; a mismatch anywhere produces confusing 401s that look
-like connectivity bugs rather than config bugs.
+`CORS_ORIGIN`, `REALTIME_GATEWAY_URL`, and the `VITE_*` service URLs are
+hardcoded in `render.yaml` to each service's predictable
+`codey-x-*.onrender.com` hostname, so there's no post-deploy "note the URL
+and go back and fill it in" step. That assumes those names aren't already
+taken by another Render account (a global namespace) — if Render renames
+one on you, update its `name:` in `render.yaml` and every hardcoded URL
+that references it to match, then redeploy.
 
-1. Run the migration once against Neon's **direct** (non-pooled) connection
-   string:
+1. **Render:** New → Blueprint, connect this repo. Render reads
+   `render.yaml` and shows a plan: four services (`codey-x-web`,
+   `codey-x-api`, `codey-x-collab-server`, `codey-x-realtime-gateway`) plus
+   a Postgres database (`codey-x-db`).
+2. Generate two secrets: `openssl rand -hex 32` twice. During "Apply", paste
+   the **same** `JWT_SECRET` value into all three services that ask for it,
+   and the **same** `INTERNAL_SECRET` value into both services that ask for
+   it — a mismatch anywhere produces confusing 401s that look like
+   connectivity bugs, not secret-mismatch bugs. Everything else
+   (`DATABASE_URL`, `CORS_ORIGIN`, `REALTIME_GATEWAY_URL`, the non-LiveKit
+   `VITE_*` vars) is already wired up in the blueprint — no manual entry
+   needed. Optionally fill in `LIVEKIT_URL`/`LIVEKIT_API_KEY`/
+   `LIVEKIT_API_SECRET` and `VITE_LIVEKIT_URL` for video/audio/screen share;
+   leave them blank to skip for now (degrades gracefully, see below).
+3. Apply, and wait for all five resources to provision/build.
+4. Run the migration once, either from a Render Shell on the `codey-x-api`
+   service, or locally against the database's external connection string
+   (from its dashboard page):
    ```bash
-   DATABASE_URL="<neon-direct-connection-string>" pnpm --filter @codey-x/api exec prisma migrate deploy
+   DATABASE_URL="<connection-string>" pnpm --filter @codey-x/api exec prisma migrate deploy
    ```
-2. **Render:** New → Blueprint, connect this repo (picks up `render.yaml`).
-   Fill in `JWT_SECRET`, `INTERNAL_SECRET`, and `CORS_ORIGIN` (leave
-   `CORS_ORIGIN` blank until step 4) for both services. Note the two
-   `*.onrender.com` URLs once live. Both services must stay single-instance
-   — do not enable autoscaling without also adding shared state (e.g. a
-   Redis Socket.IO adapter) for the presence map. Pick at least the
-   `starter` plan, not free — free tier spins down on idle, which is a bad
-   experience for a WebSocket server mid-classroom-session.
-3. **Vercel — apps/api project:** New Project, Root Directory `apps/api`.
-   Env vars: `DATABASE_URL` (Neon's **pooled** connection string —
-   different from the direct one used for migrations),
-   `JWT_SECRET`, `INTERNAL_SECRET`, `REALTIME_GATEWAY_URL` (from step 2),
-   optionally `LIVEKIT_URL`/`LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` and
-   `PISTON_API_URL`. Deploy, note the resulting URL.
-4. **Vercel — apps/web project:** New Project, Root Directory `apps/web`.
-   Env vars (all `VITE_*`, inlined at build time — changing them later
-   needs a redeploy): `VITE_API_URL` (from step 3),
-   `VITE_COLLAB_SERVER_URL` (`wss://` + the collab-server Render host from
-   step 2), `VITE_REALTIME_GATEWAY_URL` (`https://` + the realtime-gateway
-   Render host from step 2), `VITE_LIVEKIT_URL` if using LiveKit. Deploy,
-   note the resulting URL.
-5. Go back and set `CORS_ORIGIN` on the apps/api Vercel project and both
-   Render services to the apps/web URL from step 4; redeploy those three.
-6. Smoke test against the deployed URLs using the same steps as the local
-   [manual smoke test](#manual-smoke-test) below.
+5. Smoke test against `https://codey-x-web.onrender.com` using the same
+   steps as the local [manual smoke test](#manual-smoke-test) above.
+
+`codey-x-collab-server` and `codey-x-realtime-gateway` must stay
+single-instance — both hold in-memory state (Yjs documents, and the
+presence Map in `apps/realtime-gateway/src/namespaces/room.ts`) that
+wouldn't be shared across replicas. All four services use the `starter`
+plan, not free — free tier spins down on idle, which is a bad experience
+for a WebSocket server mid-classroom-session, and Render's free Postgres
+tier auto-deletes after 90 days.
 
 ## Notes / known MVP limitations
 
@@ -123,9 +125,10 @@ like connectivity bugs rather than config bugs.
   env vars set, those features are disabled with a clear in-app message
   rather than failing silently.
 - `/execute`'s per-room rate limiting uses `express-rate-limit`'s in-memory
-  store, which doesn't share state across concurrent Vercel serverless
-  invocations. Acceptable for this MVP's scale — same category of
-  limitation as realtime-gateway's in-memory presence.
+  store — correct as long as `apps/api` stays single-instance (see the
+  single-instance note in Deployment above); scaling it to multiple
+  instances would need a shared store (e.g. Redis) for the limiter to work
+  correctly.
 - Voice masking is a generic client-side pitch-shift effect for
   anonymity/fun — it does not attempt to mimic any specific person's voice.
   The instructor's "Enable mic" button (not the video control bar's mic
