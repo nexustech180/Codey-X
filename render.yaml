@@ -1,6 +1,16 @@
 # Render blueprint for all four Codey-X services plus its Postgres database.
 # One "New -> Blueprint" apply provisions everything.
 #
+# Everything below is on the free plan (deliberate choice, to avoid needing a
+# card on file). Known trade-offs that come with that: the three Node
+# services spin down after 15 min idle and take ~30-50s to wake on the next
+# request — rough if that happens mid-class, especially for
+# codey-x-collab-server/codey-x-realtime-gateway's WebSocket connections —
+# and codey-x-db (free Postgres) auto-deletes after 90 days, so back up
+# anything you care about before then or upgrade its plan. Bump any/all of
+# these to `starter` later if the cold starts or the 90-day expiry become a
+# problem; nothing else in this file needs to change to do that.
+#
 # codey-x-collab-server and codey-x-realtime-gateway MUST stay single-instance:
 # collab-server holds Yjs documents in memory, and realtime-gateway holds a
 # presence Map in memory (apps/realtime-gateway/src/namespaces/room.ts).
@@ -26,14 +36,14 @@ databases:
   - name: codey-x-db
     databaseName: codeyx
     user: codeyx
-    plan: starter # not free: Render's free Postgres auto-deletes after 90 days
+    plan: free # auto-deletes after 90 days — see note at top of file
     region: oregon
 
 services:
   - type: web
     name: codey-x-collab-server
     runtime: node
-    plan: starter
+    plan: free
     region: oregon
     rootDir: apps/collab-server
     buildCommand: cd ../.. && pnpm install --frozen-lockfile && pnpm exec turbo run build --filter=@codey-x/collab-server
@@ -47,7 +57,7 @@ services:
   - type: web
     name: codey-x-realtime-gateway
     runtime: node
-    plan: starter
+    plan: free
     region: oregon
     rootDir: apps/realtime-gateway
     buildCommand: cd ../.. && pnpm install --frozen-lockfile && pnpm exec turbo run build --filter=@codey-x/realtime-gateway
@@ -65,7 +75,7 @@ services:
   - type: web
     name: codey-x-api
     runtime: node
-    plan: starter
+    plan: free
     region: oregon
     rootDir: apps/api
     buildCommand: cd ../.. && pnpm install --frozen-lockfile && pnpm exec turbo run build --filter=@codey-x/api

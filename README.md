@@ -108,10 +108,17 @@ that references it to match, then redeploy.
 `codey-x-collab-server` and `codey-x-realtime-gateway` must stay
 single-instance — both hold in-memory state (Yjs documents, and the
 presence Map in `apps/realtime-gateway/src/namespaces/room.ts`) that
-wouldn't be shared across replicas. All four services use the `starter`
-plan, not free — free tier spins down on idle, which is a bad experience
-for a WebSocket server mid-classroom-session, and Render's free Postgres
-tier auto-deletes after 90 days.
+wouldn't be shared across replicas.
+
+Everything runs on Render's **free** plan by default (no card required).
+Trade-offs that come with that: the three Node services spin down after 15
+min idle and take ~30-50s to wake on the next request — noticeable if it
+happens mid-class, especially for `codey-x-collab-server`/
+`codey-x-realtime-gateway`'s WebSocket connections — and `codey-x-db` (free
+Postgres) auto-deletes after 90 days, so back up anything you care about
+before then. Bump any/all of these to Render's `starter` plan in
+`render.yaml` (and add a payment method) if the cold starts or the 90-day
+expiry become a problem — nothing else in the file needs to change.
 
 ## Notes / known MVP limitations
 
