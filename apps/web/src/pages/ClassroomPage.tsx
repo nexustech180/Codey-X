@@ -1,5 +1,6 @@
 import { useParams, useSearchParams } from "react-router-dom";
 import { RoomSessionProvider, useRoomSession } from "../features/rooms/RoomSessionContext";
+import CodeEditor from "../features/editor/CodeEditor";
 
 function ClassroomShell() {
   const { session, error, loading } = useRoomSession();
@@ -23,7 +24,7 @@ function ClassroomShell() {
       <div className="classroom-grid">
         <section className="panel">
           <h2>Editor</h2>
-          <p className="muted">Collaborative code editor lands here.</p>
+          <CodeEditor roomId={room.id} collabToken={session.tokens.collabToken} language={room.language} />
         </section>
         <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
           <section className="panel">

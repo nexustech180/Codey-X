@@ -84,6 +84,9 @@ importers:
 
   apps/collab-server:
     dependencies:
+      '@codey-x/shared-types':
+        specifier: workspace:*
+        version: link:../../packages/shared-types
       '@hocuspocus/server':
         specifier: ^2.15.0
         version: 2.15.3(y-protocols@1.0.7(yjs@13.6.32))(yjs@13.6.32)

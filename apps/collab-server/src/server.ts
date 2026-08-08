@@ -1,4 +1,13 @@
 import "./load-env.js";
+import { Server } from "@hocuspocus/server";
+import { authenticate } from "./auth-hook.js";
 
 const port = Number(process.env.COLLAB_SERVER_PORT ?? 1234);
-console.log(`[collab-server] scaffold — will listen on :${port}`);
+
+const server = Server.configure({
+  port,
+  onAuthenticate: authenticate,
+});
+
+server.listen();
+console.log(`[collab-server] listening on :${port}`);
