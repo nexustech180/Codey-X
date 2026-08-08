@@ -5,6 +5,7 @@ import { RoomSessionProvider, useRoomSession } from "../features/rooms/RoomSessi
 import { RealtimeSocketProvider } from "../features/realtime/RealtimeSocketContext";
 import CodeEditor from "../features/editor/CodeEditor";
 import RunPanel from "../features/editor/RunPanel";
+import VideoPanel from "../features/video/VideoPanel";
 
 function ClassroomShell() {
   const { session, error, loading } = useRoomSession();
@@ -43,7 +44,7 @@ function ClassroomShell() {
           <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
             <section className="panel">
               <h2>Video</h2>
-              <p className="muted">Video, audio, and screen share land here.</p>
+              <VideoPanel liveKit={tokens.liveKit} role={currentUser.role} />
             </section>
             <section className="panel">
               <h2>Chat &amp; Q&amp;A</h2>
